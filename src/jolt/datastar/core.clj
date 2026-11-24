@@ -295,15 +295,18 @@
   "SSE datastar-patch-elements event: replace the target element's content
   (mode inner) with html, or the element itself (mode outer). With a nil
   selector and mode outer, each top-level element in html replaces the
-  element with its id."
+  element with its id. `namespace` is the body encoding the client decodes
+  with — html for the browser, edn (or json) for a native glimmer client."
   ([html selector]
-   (patch-elements-event html selector "inner"))
+   (patch-elements-event html selector "inner" "html"))
   ([html selector mode]
+   (patch-elements-event html selector mode "html"))
+  ([html selector mode namespace]
    (str "event: datastar-patch-elements\n"
         "id: " (hex-str (hash html)) "\n"
         (when selector (str "data: selector " selector "\n"))
         "data: mode " mode "\n"
-        "data: namespace html\n"
+        "data: namespace " namespace "\n"
         (elements-data-lines html)
         "data: useViewTransition false\n"
         "\n")))
@@ -368,12 +371,12 @@
 
   What is kept between frames is the groups, whose HTML the cache shares, and
   the text around them, not the page."
-  [last s groups selector mode]
+  [last s groups selector mode namespace]
   (let [prev    @last
         gaps    (outer-gaps s groups)
         changed (when (and prev (:distinct? prev))
                   (changed-parts prev groups gaps))
-        full    #(patch-elements-event s selector mode)]
+        full    #(patch-elements-event s selector mode namespace)]
     (reset! last {:groups groups :gaps gaps
                   :distinct? (if changed
                                true
@@ -381,7 +384,7 @@
                                  (= (count ids) (count (set ids)))))})
     (cond
       (nil? changed) {:patch nil :full full}
-      (seq changed) {:patch (patch-elements-event (apply str changed) nil "outer")
+      (seq changed) {:patch (patch-elements-event (apply str changed) nil "outer" namespace)
                      :full  full})))
 
 (defn- sse-response
@@ -392,7 +395,7 @@
   render the handler answers with a redirect or an error (a 401 once the
   session it came from has ended, say) ends the stream, so a page nobody may
   see any more stops holding the server's memory."
-  [handler request sched patches?]
+  [handler request sched patches? namespace]
   (let [q        (query-params request)
         selector (get q "datastar-selector" "body")
         mode     (get q "datastar-mode" "inner")
@@ -409,9 +412,9 @@
                      (cond
                        (not= 200 status) (when (and status (>= status 300)) tick/end)
                        (and patches? (some? s) (identical? s body))
-                       (page-frame last s parts selector mode)
+                       (page-frame last s parts selector mode namespace)
                        :else (do (reset! last nil)
-                                 (patch-elements-event body selector mode)))))]
+                                 (patch-elements-event body selector mode namespace)))))]
     {:status  200
      :headers {"Content-Type"  "text/event-stream; charset=utf-8"
                "Cache-Control" "no-store"}
@@ -423,7 +426,8 @@
   {:tick-ms        15
    :render-threads 2
    :sse-param      sse-param
-   :component-patches true})
+   :component-patches true
+   :namespace      "html"})
 
 (defn scheduler
   "A render loop to share between wrap-datastar and code outside a request:
@@ -474,6 +478,9 @@
     :component-patches  send a stream only the components that changed,
                      replaced by id, when the rest of the page did not
                      (default true; see jolt.datastar.html)
+    :namespace       the datastar-patch-elements body encoding (default
+                     \"html\"). Set to \"edn\" (or \"json\") when the handler
+                     returns EDN/JSON hiccup for a native glimmer client.
 
   Signals are parsed into :jolt.datastar/signals; SSE requests (which the page
   opens via init-opts' data-init) get a streaming response that re-renders the
@@ -490,6 +497,6 @@
       (let [request (-> (merge-signals request)
                         (assoc :jolt.datastar/scheduler sched))]
         (if (= "true" (get (query-params request) (:sse-param opts)))
-          (sse-response handler request sched (:component-patches opts))
+          (sse-response handler request sched (:component-patches opts) (:namespace opts))
           (binding [html/*cache* cache]
             (handler request)))))))

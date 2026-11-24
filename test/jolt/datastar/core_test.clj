@@ -51,7 +51,11 @@
   (testing "without a selector, elements are matched by id"
     (let [e (ds/patch-elements-event "<p id=\"a\">hi</p>" nil "outer")]
       (is (not (str/includes? e "data: selector")))
-      (is (str/includes? e "data: mode outer")))))
+      (is (str/includes? e "data: mode outer"))))
+  (testing "an explicit namespace overrides html"
+    (let [e (ds/patch-elements-event "[:div#a]" nil "outer" "edn")]
+      (is (str/includes? e "data: namespace edn"))
+      (is (str/includes? e "data: elements [:div#a]")))))
 
 (deftest patch-signals-format
   (let [r (ds/patch-signals {:foo/bar 1})]
