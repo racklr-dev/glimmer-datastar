@@ -479,8 +479,9 @@
                      replaced by id, when the rest of the page did not
                      (default true; see jolt.datastar.html)
     :namespace       the datastar-patch-elements body encoding (default
-                     \"html\"). Set to \"edn\" (or \"json\") when the handler
-                     returns EDN/JSON hiccup for a native glimmer client.
+                     \"html\"). A string fixes it for every stream; a fn of
+                     the request chooses per request (e.g. \"edn\" for a
+                     native glimmer client, \"html\" for the browser).
 
   Signals are parsed into :jolt.datastar/signals; SSE requests (which the page
   opens via init-opts' data-init) get a streaming response that re-renders the
@@ -492,11 +493,13 @@
                 (and (:rate-limit-ms opts) (not (:tick-ms opts)))
                 (assoc :tick-ms (:rate-limit-ms opts)))
         sched (or (:scheduler opts) (tick/scheduler opts))
-        cache (:cache sched)]
+        cache (:cache sched)
+        namespace (:namespace opts)]
     (fn [request]
       (let [request (-> (merge-signals request)
                         (assoc :jolt.datastar/scheduler sched))]
         (if (= "true" (get (query-params request) (:sse-param opts)))
-          (sse-response handler request sched (:component-patches opts) (:namespace opts))
+          (sse-response handler request sched (:component-patches opts)
+                        (if (fn? namespace) (namespace request) namespace))
           (binding [html/*cache* cache]
             (handler request)))))))
