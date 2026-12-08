@@ -47,5 +47,15 @@
     (is (not (clojure.string/includes? frame "vexpand"))))
   (is (clojure.string/includes? (h/html [:button {:label "go" :data-on:click "$view=1"}]) "data-on:click")))
 
+(deftest layout-props-map-to-css
+  ;; :spacing/:margin/:padding/:vexpand/:hexpand become gap/margin/padding/
+  ;; flex-grow, not dropped and not bare attributes.
+  (let [hbox (h/html [:hbox {:spacing 1 :margin [0 1]} [:label {:label "a"}]])]
+    (is (clojure.string/includes? hbox "gap:8px"))
+    (is (clojure.string/includes? hbox "margin:0px 8px"))
+    (is (not (clojure.string/includes? hbox "spacing=")))
+    (is (not (clojure.string/includes? hbox "margin="))))
+  (is (clojure.string/includes? (h/html [:frame {:label "r" :vexpand true} [:p "x"]]) "flex-grow:1")))
+
 (let [s (clojure.test/run-tests 'jolt.datastar.widget-test)]
   (when-not (zero? (+ (:fail s) (:error s))) (System/exit 1)))

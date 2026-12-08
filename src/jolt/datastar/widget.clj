@@ -13,12 +13,13 @@
   (:require [clojure.string :as str]))
 
 (def ^:private terminal-props
-  "Props the terminal interprets that have no HTML meaning: layout, focus,
-  theme colour, text attributes. Dropped so they never render as bare HTML
-  attributes like border=\"rounded\" or margin=\"0 1\"."
+  "Props the terminal interprets that have no HTML meaning: focus, theme
+  colour, text attributes. Dropped so they never render as bare HTML attributes.
+  Layout props (:margin :padding :spacing :vexpand :hexpand) are NOT here — they
+  map to CSS (margin/padding/gap/flex-grow) in cleaned."
   #{:bg :underline :blink :reverse :sensitive
     :label :text :value
-    :margin :padding :spacing :vexpand :hexpand :orientation :align
+    :orientation :align
     :border :brackets :label-align :scrollbar
     :keys :frames :descriptions :header})
 
@@ -29,16 +30,34 @@
   (let [merged (str/join " " (concat (class-of attrs) class-names))]
     [elem (if (empty? merged) attrs (assoc attrs :class merged))]))
 
+(defn- px [n]
+  "A terminal cell count as a CSS px length: one cell ~ 8px."
+  (str (* 8 (long n)) "px"))
+
+(defn- margin-css [v]
+  "A :margin value (a number, or a [y x] / [top right bottom left] vector) as a
+  CSS margin string."
+  (if (vector? v) (str/join " " (map px v)) (px v)))
+
 (defn- cleaned [props]
-  "props with terminal-only keys removed and the mappable style keys
-  (:bold :dim :color) folded into inline CSS / a color-<name> class."
+  "props with terminal-only keys removed and the mappable keys folded into
+  inline CSS / classes: :bold/:dim -> style, :color -> color-<name> class,
+  :spacing/:padding/:margin -> gap/padding/margin, :vexpand/:hexpand ->
+  flex-grow."
   (let [bold? (:bold props) dim? (:dim props) color (:color props)
+        spacing (:spacing props) padding (:padding props) margin (:margin props)
+        vexpand (:vexpand props) hexpand (:hexpand props)
         decls (cond-> []
                 bold? (conj "font-weight:bold")
-                dim? (conj "opacity:0.6"))
+                dim? (conj "opacity:0.6")
+                (some? spacing) (conj (str "gap:" (px spacing)))
+                (some? padding) (conj (str "padding:" (if (vector? padding) (str/join " " (map px padding)) (px padding))))
+                (some? margin) (conj (str "margin:" (margin-css margin)))
+                vexpand (conj "flex-grow:1")
+                hexpand (conj "flex-grow:1"))
         style (if (seq decls) (str/join ";" decls) (:style props))
         p (-> (apply dissoc props terminal-props)
-              (dissoc :bold :dim :color :style)
+              (dissoc :bold :dim :color :spacing :padding :margin :vexpand :hexpand :style)
               (cond-> style (assoc :style style)))
         p (if color (update p :class #(str/join " " (remove nil? [% (str "color-" (name color))]))) p)]
     p))
@@ -54,9 +73,9 @@
         children (if props (rest more) more)]
     (case tag
       :vbox (let [[e a] (with-class :div (cleaned props) ["vbox"])]
-              (into [e (assoc a :style (str (or (:style a) "") "display:flex;flex-direction:column;"))] children))
+              (into [e (assoc a :style (str (or (:style a) "") (when (:style a) ";") "display:flex;flex-direction:column;"))] children))
       :hbox (let [[e a] (with-class :div (cleaned props) ["hbox"])]
-              (into [e (assoc a :style (str (or (:style a) "") "display:flex;flex-direction:row;"))] children))
+              (into [e (assoc a :style (str (or (:style a) "") (when (:style a) ";") "display:flex;flex-direction:row;"))] children))
       :box  (into (with-class :div (cleaned props) ["box"]) children)
       :label (conj (with-class :span (cleaned props) ["label"]) (text-node props))
       :frame (let [[e a] (with-class :fieldset (cleaned props) ["frame"])]
