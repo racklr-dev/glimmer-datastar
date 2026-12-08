@@ -172,12 +172,14 @@
 
 (defn- write-element! [^StringBuilder sb node]
   ;; a glimmer widget maps to semantic HTML (one vocabulary, two surfaces):
-  ;; write its equivalent plain-HTML node instead, so :vbox/:label/:frame/...
-  ;; never hit the generic HTML-tag path.
-  (if (and (vector? node) (keyword? (first node)) (widget/widget? (first node)))
-    (write-node! sb (widget/transform node))
-    (let [[tag & more] node
-          [nm id tag-classes] (parse-tag tag)
+  ;; transform it ONCE into an equivalent plain-HTML node, then render that
+  ;; node through the generic path (no re-dispatch, so a widget whose HTML name
+  ;; equals its widget name — :button, :table — cannot recurse).
+  (let [node (if (and (vector? node) (keyword? (first node)) (widget/widget? (first node)))
+               (widget/transform node)
+               node)
+        [tag & more] node
+        [nm id tag-classes] (parse-tag tag)
         attrs (when (map? (first more)) (first more))
         children (if attrs (rest more) more)]
     (.append sb "<")
@@ -190,7 +192,7 @@
         (doseq [c children] (write-node! sb c)))
       (.append sb "</")
       (.append sb nm)
-      (.append sb ">")))))
+      (.append sb ">"))))
 
 (defn- call-component [form]
   (apply (first form) (rest form)))
