@@ -1,0 +1,38 @@
+;; jolt.datastar.widget-test — pin the widget→HTML mapping: each glimmer widget
+;; maps to a semantic HTML element, label-carrying widgets lift their :label
+;; into content, and a non-widget tag maps to nil (rendered as-is by html.clj).
+(ns jolt.datastar.widget-test
+  (:require [clojure.test :refer [deftest is]]
+            [jolt.datastar.widget :as w]
+            [jolt.datastar.html :as h]))
+
+(deftest layout-widgets-map-to-div-with-flex
+  (is (= :div (first (w/transform [:vbox {}]))))
+  (is (= :div (first (w/transform [:hbox {}]))))
+  (is (clojure.string/includes? (get-in (w/transform [:vbox {}]) [1 :style]) "flex-direction:column"))
+  (is (clojure.string/includes? (get-in (w/transform [:hbox {}]) [1 :style]) "flex-direction:row")))
+
+(deftest label-and-button-lift-label-into-content
+  (is (= "hi" (last (w/transform [:label {:label "hi"}]))))
+  (is (= "go" (last (w/transform [:button {:label "go"}]))))
+  (is (= :span (first (w/transform [:label {:label "hi"}]))))
+  (is (= :button (first (w/transform [:button {:label "go"}])))))
+
+(deftest frame-puts-title-in-a-legend
+  (let [[e a & children] (w/transform [:frame {:label "runs"} [:p "x"]])]
+    (is (= :fieldset e))
+    (is (= :legend (first (first children))))
+    (is (= "runs" (second (first children))))))
+
+(deftest non-widget-tag-is-nil
+  (is (nil? (w/transform [:div {}])))
+  (is (nil? (w/transform [:p "x"])))
+  (is (false? (w/widget? :div)))
+  (is (w/widget? :vbox)))
+
+(deftest html-round-trips-a-widget-tree
+  (is (= "<div class=\"vbox\" style=\"display:flex;flex-direction:column;\"><span class=\"label\">hi</span></div>"
+         (h/html [:vbox {} [:label {:label "hi"}]]))))
+
+(let [s (clojure.test/run-tests 'jolt.datastar.widget-test)]
+  (when-not (zero? (+ (:fail s) (:error s))) (System/exit 1)))
