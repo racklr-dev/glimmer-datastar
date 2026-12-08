@@ -34,5 +34,18 @@
   (is (= "<div class=\"vbox\" style=\"display:flex;flex-direction:column;\"><span class=\"label\">hi</span></div>"
          (h/html [:vbox {} [:label {:label "hi"}]]))))
 
+(deftest terminal-props-do-not-leak-as-html-attrs
+  ;; :bold maps to font-weight, :color to a color-<name> class, and the rest
+  ;; (:border :vexpand :margin :label) are dropped, never bare HTML attributes.
+  (let [label (h/html [:label {:label "x" :bold true :color :bright-cyan}])]
+    (is (clojure.string/includes? label "font-weight:bold"))
+    (is (clojure.string/includes? label "color-bright-cyan"))
+    (is (not (clojure.string/includes? label "label="))))
+  (let [frame (h/html [:frame {:label "runs" :border :rounded :vexpand true :margin [0 1]} [:p "x"]])]
+    (is (not (clojure.string/includes? frame "border=")))
+    (is (not (clojure.string/includes? frame "margin=")))
+    (is (not (clojure.string/includes? frame "vexpand"))))
+  (is (clojure.string/includes? (h/html [:button {:label "go" :data-on:click "$view=1"}]) "data-on:click")))
+
 (let [s (clojure.test/run-tests 'jolt.datastar.widget-test)]
   (when-not (zero? (+ (:fail s) (:error s))) (System/exit 1)))
