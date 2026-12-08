@@ -15,10 +15,14 @@
   [x]
   (cond
     (vector? x)
-    (let [head (first x)]
+    (let [head (first x)
+          md (meta x)
+          data-meta (into {} (filter (fn [[k _]] (str/starts-with? (name k) "data-")) md))]
       (if (fn? head)
         (recur (apply head (rest x)))
-        (into [(resolve-element head)] (map resolve-element) (rest x))))
+        (let [attrs? (and (map? (second x)) (second x))
+              body (if attrs? (cons (merge data-meta attrs?) (nnext x)) (rest x))]
+          (into [(resolve-element head)] (map resolve-element) body))))
 
     (map? x)
     (into {} (map (fn [[k v]] [k (resolve-element v)]) x))

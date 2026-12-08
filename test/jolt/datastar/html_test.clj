@@ -133,3 +133,15 @@
   (let [dot (fn [i] [:circle {:id (str "d" i) :r i}])]
     (is (= [] (part-ids (h/html-parts [:svg#s [dot 1]]))))
     (is (= ["s"] (part-ids (h/html-parts [(fn [] [:svg#s [dot 1]])]))))))
+
+(deftest with-meta-data-keys-become-attributes
+  ;; a node's :data-* metadata (with-meta {:data-show ...}) renders as
+  ;; attributes, so Datastar's client-side $view gating survives rendering.
+  ;; the apostrophe is HTML-escaped by the renderer, as for any attr value
+  (is (= "<div data-show=\"$view == &#39;runs&#39;\">x</div>"
+         (h/html (with-meta [:div {} "x"] {:data-show "$view == 'runs'"}))))
+  (is (= "<div data-show=\"1\" data-x=\"2\">x</div>"
+         (h/html (with-meta [:div {} "x"] {:data-show "1" :data-x "2"}))))
+  ;; non-data metadata is ignored
+  (is (= "<div>x</div>"
+         (h/html (with-meta [:div {} "x"] {:some-other :thing})))))

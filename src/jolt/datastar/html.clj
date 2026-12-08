@@ -174,14 +174,19 @@
   ;; a glimmer widget maps to semantic HTML (one vocabulary, two surfaces):
   ;; transform it ONCE into an equivalent plain-HTML node, then render that
   ;; node through the generic path (no re-dispatch, so a widget whose HTML name
-  ;; equals its widget name — :button, :table — cannot recurse).
-  (let [node (if (and (vector? node) (keyword? (first node)) (widget/widget? (first node)))
+  ;; equals its widget name — :button, :table — cannot recurse). A node's
+  ;; :data-* metadata (with-meta {:data-show ...}) becomes attributes, so
+  ;; Datastar's client-side $view gating survives rendering.
+  (let [md (meta node)
+        node (if (and (vector? node) (keyword? (first node)) (widget/widget? (first node)))
                (widget/transform node)
                node)
         [tag & more] node
         [nm id tag-classes] (parse-tag tag)
         attrs (when (map? (first more)) (first more))
-        children (if attrs (rest more) more)]
+        data-meta (into {} (filter (fn [[k _]] (str/starts-with? (name k) "data-")) md))
+        attrs (merge data-meta attrs)
+        children (if (map? (first more)) (rest more) more)]
     (.append sb "<")
     (.append sb nm)
     (write-attrs! sb id tag-classes attrs)
