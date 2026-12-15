@@ -26,6 +26,7 @@
    [clojure.data.json :as json]
    [clojure.string :as str]
    [clojure.walk :as walk]
+   [jolt.datastar.events]
    [jolt.datastar.html :as html]
    [jolt.datastar.tick :as tick]
    [jolt.scheme :as scheme]))
@@ -497,8 +498,19 @@
         namespace (:namespace opts)]
     (fn [request]
       (let [request (-> (merge-signals request)
-                        (assoc :jolt.datastar/scheduler sched))]
-        (if (= "true" (get (query-params request) (:sse-param opts)))
+                        (assoc :jolt.datastar/scheduler sched))
+            q       (query-params request)
+            ;; data-on server dispatch: a request carrying ?datastar-event=<k>
+            ;; (plus any signals as args) runs the app's event handler before
+            ;; the page renders. The db ratom change marks dirty connections,
+            ;; so the next tick pushes the patch — no extra plumbing.
+            request (if-let [app (:app opts)]
+                      (if-let [ev (get q "datastar-event")]
+                        (do (jolt.datastar.events/app-dispatch app (keyword ev))
+                            (assoc request :jolt.datastar/dispatched ev))
+                        request)
+                      request)]
+        (if (= "true" (get q (:sse-param opts)))
           (sse-response handler request sched (:component-patches opts)
                         (if (fn? namespace) (namespace request) namespace))
           (binding [html/*cache* cache]
